@@ -61,7 +61,7 @@ export const getEventRegistrations = async (req, res, next) => {
     const { id: eventId } = req.params;
     const { search, status } = req.query;
 
-    const registrations = await registrationService.getEventRegistrationsForAdmin(eventId, {
+    const { registrations, summary } = await registrationService.getEventRegistrationsForAdmin(eventId, {
       search,
       status,
     });
@@ -69,6 +69,7 @@ export const getEventRegistrations = async (req, res, next) => {
     res.status(200).json({
       success: true,
       count: registrations.length,
+      summary,
       registrations,
     });
   } catch (error) {

@@ -40,30 +40,35 @@ const seedData = async () => {
       {
         name: 'Aarav Patel',
         email: 'aarav@eventease.edu',
+        usn: '1MS22CS001',
         passwordHash: studentPasswordHash,
         role: 'student',
       },
       {
         name: 'Diya Sengupta',
         email: 'diya@eventease.edu',
+        usn: '1MS22CS002',
         passwordHash: studentPasswordHash,
         role: 'student',
       },
       {
         name: 'Rohan Verma',
         email: 'rohan@eventease.edu',
+        usn: '1MS22IS014',
         passwordHash: studentPasswordHash,
         role: 'student',
       },
       {
         name: 'Ananya Iyer',
         email: 'ananya@eventease.edu',
+        usn: '1MS22EC027',
         passwordHash: studentPasswordHash,
         role: 'student',
       },
       {
         name: 'Kabir Khan',
         email: 'kabir@eventease.edu',
+        usn: '1MS22CS042',
         passwordHash: studentPasswordHash,
         role: 'student',
       },
@@ -192,48 +197,56 @@ const seedData = async () => {
       {
         student: students[0]._id, // Aarav
         event: events[0]._id, // Hackathon
+        usn: students[0].usn,
         status: 'registered',
         registeredAt: inDays(-2),
       },
       {
         student: students[1]._id, // Diya
         event: events[0]._id, // Hackathon
+        usn: students[1].usn,
         status: 'registered',
         registeredAt: inDays(-1),
       },
       {
         student: students[2]._id, // Rohan
         event: events[0]._id, // Hackathon
+        usn: students[2].usn,
         status: 'registered',
         registeredAt: new Date(),
       },
       {
         student: students[0]._id, // Aarav
         event: events[1]._id, // AI Bootcamp
+        usn: students[0].usn,
         status: 'registered',
         registeredAt: inDays(-3),
       },
       {
         student: students[3]._id, // Ananya
         event: events[1]._id, // AI Bootcamp
+        usn: students[3].usn,
         status: 'registered',
         registeredAt: inDays(-1),
       },
       {
         student: students[1]._id, // Diya
         event: events[3]._id, // Cultural Fest
+        usn: students[1].usn,
         status: 'registered',
         registeredAt: inDays(-4),
       },
       {
         student: students[4]._id, // Kabir
         event: events[4]._id, // Badminton
+        usn: students[4].usn,
         status: 'attended',
         registeredAt: inDays(-5),
       },
       {
         student: students[2]._id, // Rohan
         event: events[4]._id, // Badminton
+        usn: students[2].usn,
         status: 'registered',
         registeredAt: inDays(-2),
       },

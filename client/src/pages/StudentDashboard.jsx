@@ -4,32 +4,33 @@ import { registrationsApi } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.jsx';
+import { CertificateModal } from '../components/CertificateModal.jsx';
 import { TableSkeleton } from '../components/LoadingSkeleton.jsx';
 import { EmptyState } from '../components/EmptyState.jsx';
 import {
   Ticket,
   Calendar,
-  Clock,
-  MapPin,
   CheckCircle2,
-  XCircle,
-  AlertTriangle,
-  ArrowRight,
   ExternalLink,
   Award,
+  Hash,
 } from 'lucide-react';
 
 export const StudentDashboard = () => {
-  const { user } = useAuth();
+  const { user, updateProfile } = useAuth();
   const toast = useToast();
 
   const [registrations, setRegistrations] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [filterTab, setFilterTab] = useState('all'); // 'all', 'upcoming', 'past', 'attended'
+  const [filterTab, setFilterTab] = useState('all');
 
-  // Cancellation modal state
   const [cancelTarget, setCancelTarget] = useState(null);
   const [cancelLoading, setCancelLoading] = useState(false);
+  const [certRegId, setCertRegId] = useState(null);
+
+  // USN setup for legacy accounts without USN
+  const [usnInput, setUsnInput] = useState('');
+  const [savingUsn, setSavingUsn] = useState(false);
 
   const loadMyRegistrations = useCallback(async () => {
     try {
@@ -68,19 +69,35 @@ export const StudentDashboard = () => {
     }
   };
 
+  const handleSaveUsn = async (e) => {
+    e.preventDefault();
+    const cleaned = usnInput.trim().toUpperCase();
+    if (!/^[A-Z0-9]{5,20}$/.test(cleaned)) {
+      toast.error('USN must be 5 to 20 alphanumeric characters (e.g. 1MS22CS001).');
+      return;
+    }
+    try {
+      setSavingUsn(true);
+      await updateProfile({ usn: cleaned });
+      toast.success('Your USN has been saved to your profile.');
+    } catch (err) {
+      toast.error(err.message || 'Failed to save USN.');
+    } finally {
+      setSavingUsn(false);
+    }
+  };
+
   const now = new Date();
   now.setHours(0, 0, 0, 0);
 
-  // Computed metrics
   const activeRegistrations = registrations.filter(
-    (r) => r.status === 'registered' || r.status === 'attended'
+    (r) => r.status === 'registered' || r.status === 'attended' || r.status === 'absent'
   );
   const upcomingRegistrations = activeRegistrations.filter(
     (r) => r.event && new Date(r.event.eventDate).getTime() >= now.getTime()
   );
   const attendedRegistrations = registrations.filter((r) => r.status === 'attended');
 
-  // Filter list
   const filteredList = registrations.filter((r) => {
     if (filterTab === 'all') return true;
     if (filterTab === 'upcoming') {
@@ -91,10 +108,7 @@ export const StudentDashboard = () => {
       );
     }
     if (filterTab === 'past') {
-      return (
-        r.event &&
-        new Date(r.event.eventDate).getTime() < now.getTime()
-      );
+      return r.event && new Date(r.event.eventDate).getTime() < now.getTime();
     }
     if (filterTab === 'attended') {
       return r.status === 'attended';
@@ -119,14 +133,19 @@ export const StudentDashboard = () => {
         }}
       >
         <div>
-          <span className="badge badge-primary" style={{ marginBottom: '0.5rem' }}>
-            Student Portal
-          </span>
+          <div className="flex items-center gap-2" style={{ marginBottom: '0.5rem', flexWrap: 'wrap' }}>
+            <span className="badge badge-primary">Student Portal</span>
+            {user?.usn && (
+              <span className="badge badge-neutral" style={{ fontFamily: 'monospace' }}>
+                USN: {user.usn}
+              </span>
+            )}
+          </div>
           <h1 style={{ fontSize: '1.875rem', marginBottom: '0.25rem' }}>
             Welcome back, {user?.name}!
           </h1>
           <p style={{ color: 'var(--color-text-secondary)', fontSize: '0.9375rem' }}>
-            View your active event passes, attendance records, and registered campus activities.
+            View your registered events, attendance status, and download participation certificates.
           </p>
         </div>
 
@@ -136,6 +155,48 @@ export const StudentDashboard = () => {
         </Link>
       </div>
 
+      {/* Legacy Profile USN Completion Banner */}
+      {user?.role === 'student' && !user?.usn && (
+        <div
+          className="card"
+          style={{
+            padding: '1.25rem 1.5rem',
+            marginBottom: '2rem',
+            borderColor: 'var(--color-warning)',
+            backgroundColor: 'var(--color-warning-light)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '1rem',
+          }}
+        >
+          <div style={{ color: 'var(--color-warning-dark)' }}>
+            <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              <Hash size={16} />
+              <span>Add your USN (University Seat Number)</span>
+            </div>
+            <p style={{ fontSize: '0.85rem', margin: 0, color: 'var(--color-warning-dark)' }}>
+              A valid USN is required to register for new campus events and appear on attendance rosters.
+            </p>
+          </div>
+          <form onSubmit={handleSaveUsn} className="flex items-center gap-2">
+            <input
+              type="text"
+              value={usnInput}
+              onChange={(e) => setUsnInput(e.target.value.toUpperCase())}
+              placeholder="e.g. 1MS22CS001"
+              className="form-input"
+              style={{ width: '180px', backgroundColor: '#fff' }}
+              maxLength={20}
+            />
+            <button type="submit" className="btn btn-primary btn-sm" disabled={savingUsn}>
+              {savingUsn ? 'Saving...' : 'Save USN'}
+            </button>
+          </form>
+        </div>
+      )}
+
       {/* Quick Metrics */}
       <div className="grid grid-cols-1 grid-cols-3 gap-6" style={{ marginBottom: '2.5rem' }}>
         <div className="stat-card">
@@ -144,7 +205,7 @@ export const StudentDashboard = () => {
           </div>
           <div>
             <div className="stat-value">{activeRegistrations.length}</div>
-            <div className="stat-label">Active Registrations</div>
+            <div className="stat-label">My Registered Events</div>
           </div>
         </div>
 
@@ -160,11 +221,11 @@ export const StudentDashboard = () => {
 
         <div className="stat-card">
           <div className="stat-icon" style={{ backgroundColor: '#dcfce7', color: '#15803d' }}>
-            <CheckCircle2 size={24} />
+            <Award size={24} />
           </div>
           <div>
             <div className="stat-value">{attendedRegistrations.length}</div>
-            <div className="stat-label">Events Attended</div>
+            <div className="stat-label">Certificates Earned</div>
           </div>
         </div>
       </div>
@@ -177,6 +238,7 @@ export const StudentDashboard = () => {
           marginBottom: '1.5rem',
           borderBottom: '1px solid var(--color-border)',
           paddingBottom: '0.75rem',
+          flexWrap: 'wrap',
         }}
       >
         <button
@@ -195,7 +257,7 @@ export const StudentDashboard = () => {
           onClick={() => setFilterTab('attended')}
           className={`btn btn-sm ${filterTab === 'attended' ? 'btn-primary' : 'btn-secondary'}`}
         >
-          Attended ({attendedRegistrations.length})
+          Attended & Certified ({attendedRegistrations.length})
         </button>
         <button
           onClick={() => setFilterTab('past')}
@@ -207,7 +269,7 @@ export const StudentDashboard = () => {
 
       {/* Registrations Content */}
       {loading ? (
-        <TableSkeleton rows={4} cols={5} />
+        <TableSkeleton rows={4} cols={6} />
       ) : filteredList.length > 0 ? (
         <div className="table-container">
           <table className="data-table">
@@ -215,10 +277,10 @@ export const StudentDashboard = () => {
               <tr>
                 <th>Event Title</th>
                 <th>Category</th>
-                <th>Event Date & Time</th>
-                <th>Venue</th>
-                <th>Registered On</th>
-                <th>Status</th>
+                <th>Event Date & Venue</th>
+                <th>Registration</th>
+                <th>Attendance</th>
+                <th>Certificate</th>
                 <th>Action</th>
               </tr>
             </thead>
@@ -231,11 +293,6 @@ export const StudentDashboard = () => {
                   month: 'short',
                   day: 'numeric',
                   year: 'numeric',
-                });
-
-                const regDateFormatted = new Date(reg.registeredAt).toLocaleDateString('en-US', {
-                  month: 'short',
-                  day: 'numeric',
                 });
 
                 const isPast = new Date(event.eventDate).getTime() < now.getTime();
@@ -258,24 +315,46 @@ export const StudentDashboard = () => {
                       </span>
                     </td>
                     <td>
-                      <div>{eventDateFormatted}</div>
+                      <div>{eventDateFormatted} • {event.startTime}</div>
                       <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-                        {event.startTime}
+                        {event.venue}
                       </div>
                     </td>
-                    <td style={{ maxWidth: '180px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {event.venue}
-                    </td>
-                    <td>{regDateFormatted}</td>
                     <td>
-                      {reg.status === 'registered' && (
-                        <span className="badge badge-success">Registered</span>
+                      {reg.status === 'cancelled' ? (
+                        <span className="badge badge-neutral">Cancelled</span>
+                      ) : (
+                        <span className="badge badge-success">Confirmed</span>
                       )}
+                    </td>
+                    <td>
                       {reg.status === 'attended' && (
-                        <span className="badge badge-primary">Attended</span>
+                        <span className="badge badge-primary">Present</span>
+                      )}
+                      {reg.status === 'absent' && (
+                        <span className="badge badge-danger">Absent</span>
+                      )}
+                      {reg.status === 'registered' && (
+                        <span className="badge badge-info">Pending</span>
                       )}
                       {reg.status === 'cancelled' && (
-                        <span className="badge badge-neutral">Cancelled</span>
+                        <span style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>—</span>
+                      )}
+                    </td>
+                    <td>
+                      {reg.status === 'attended' ? (
+                        <button
+                          type="button"
+                          onClick={() => setCertRegId(reg._id)}
+                          className="btn btn-primary btn-sm flex items-center gap-1"
+                        >
+                          <Award size={14} />
+                          <span>Certificate PDF</span>
+                        </button>
+                      ) : (
+                        <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+                          Not Available
+                        </span>
                       )}
                     </td>
                     <td>
@@ -288,7 +367,6 @@ export const StudentDashboard = () => {
                           <ExternalLink size={14} />
                         </Link>
 
-                        {/* Can cancel only if registered and not past */}
                         {reg.status === 'registered' && !isPast && (
                           <button
                             onClick={() => setCancelTarget(reg)}
@@ -326,6 +404,13 @@ export const StudentDashboard = () => {
         confirmText="Yes, Cancel Registration"
         type="danger"
         isLoading={cancelLoading}
+      />
+
+      {/* Digital Certificate Modal */}
+      <CertificateModal
+        isOpen={!!certRegId}
+        onClose={() => setCertRegId(null)}
+        registrationId={certRegId}
       />
     </div>
   );

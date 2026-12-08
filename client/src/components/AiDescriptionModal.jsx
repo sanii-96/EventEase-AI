@@ -2,12 +2,13 @@ import React, { useState } from 'react';
 import { Modal } from './Modal.jsx';
 import { aiApi } from '../services/api.js';
 import { useToast } from '../context/ToastContext.jsx';
-import { Sparkles, RefreshCw, Check, AlertCircle, Copy, HelpCircle } from 'lucide-react';
+import { Sparkles, RefreshCw, Check, AlertCircle, Copy, AlertTriangle } from 'lucide-react';
 
 export const AiDescriptionModal = ({
   isOpen,
   onClose,
   initialData = {},
+  existingDescription = '',
   onApplyDescription,
 }) => {
   const toast = useToast();
@@ -15,18 +16,23 @@ export const AiDescriptionModal = ({
   const [form, setForm] = useState({
     title: initialData.title || '',
     category: initialData.category || 'Technical',
+    eventType: '',
     targetAudience: 'College undergraduate & postgraduate students',
     eventDate: initialData.eventDate ? initialData.eventDate.split('T')[0] : '',
     venue: initialData.venue || '',
+    organizer: initialData.organizer || '',
+    speakers: '',
+    objectives: '',
     keyActivities: '',
+    registrationInfo: initialData.capacity ? `Capacity limited to ${initialData.capacity} participants` : '',
     tone: 'Professional & Engaging',
   });
 
   const [loading, setLoading] = useState(false);
   const [generatedText, setGeneratedText] = useState('');
   const [apiError, setApiError] = useState(null);
+  const [confirmOverwrite, setConfirmOverwrite] = useState(false);
 
-  // Sync initialData when modal opens
   React.useEffect(() => {
     if (isOpen) {
       setForm((prev) => ({
@@ -34,9 +40,15 @@ export const AiDescriptionModal = ({
         title: initialData.title || prev.title,
         category: initialData.category || prev.category,
         venue: initialData.venue || prev.venue,
+        organizer: initialData.organizer || prev.organizer,
         eventDate: initialData.eventDate ? initialData.eventDate.split('T')[0] : prev.eventDate,
+        registrationInfo:
+          initialData.capacity && !prev.registrationInfo
+            ? `Capacity limited to ${initialData.capacity} participants`
+            : prev.registrationInfo,
       }));
       setApiError(null);
+      setConfirmOverwrite(false);
     }
   }, [isOpen, initialData]);
 
@@ -47,18 +59,19 @@ export const AiDescriptionModal = ({
 
   const handleGenerate = async () => {
     if (!form.title.trim()) {
-      toast.error('Please enter an event title before generating description.');
+      toast.error('Please enter an event title before generating a description.');
       return;
     }
 
     setLoading(true);
     setApiError(null);
+    setConfirmOverwrite(false);
 
     try {
       const res = await aiApi.generateDescription(form);
       if (res.success && res.description) {
         setGeneratedText(res.description);
-        toast.success('Description successfully generated with Gemini AI!');
+        toast.success('Event description generated with Gemini AI.');
       } else {
         throw new Error('AI returned an empty response.');
       }
@@ -73,11 +86,19 @@ export const AiDescriptionModal = ({
 
   const handleApply = () => {
     if (!generatedText.trim()) {
-      toast.warning('Generate a description first or type into the text area.');
+      toast.warning('Generate a description first or write one in the text area.');
       return;
     }
+
+    // Never overwrite an existing manually written description without confirmation
+    if (existingDescription && existingDescription.trim().length > 0 && !confirmOverwrite) {
+      setConfirmOverwrite(true);
+      return;
+    }
+
     onApplyDescription(generatedText.trim());
-    toast.success('AI description inserted into event form!');
+    toast.success('AI description inserted into event form.');
+    setConfirmOverwrite(false);
     onClose();
   };
 
@@ -92,13 +113,13 @@ export const AiDescriptionModal = ({
       isOpen={isOpen}
       onClose={onClose}
       title="Generate Event Description with Gemini AI"
-      maxWidth="780px"
+      maxWidth="820px"
       footer={
         <>
           <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>
             Cancel
           </button>
-          {generatedText && (
+          {generatedText && !confirmOverwrite && (
             <button
               type="button"
               className="btn btn-primary btn-sm flex items-center gap-1"
@@ -111,8 +132,7 @@ export const AiDescriptionModal = ({
         </>
       }
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-        {/* Helper Banner */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
         <div
           style={{
             padding: '0.875rem 1rem',
@@ -127,16 +147,15 @@ export const AiDescriptionModal = ({
         >
           <Sparkles size={20} color="var(--color-primary)" style={{ flexShrink: 0 }} />
           <span>
-            Provide basic event details below. EventEase AI connects to Google Gemini to author a captivating,
-            structured description with key highlights, logistics, and call-to-action.
+            Enter specific event details below so Gemini AI can craft a structured, organizer-grade description
+            tailored to your event.
           </span>
         </div>
 
-        {/* Input Fields Grid */}
         <div className="grid grid-cols-1 grid-cols-2 gap-4">
           <div className="form-group" style={{ marginBottom: 0 }}>
             <label className="form-label">
-              Event Title <span className="required">*</span>
+              Event Name <span className="required">*</span>
             </label>
             <input
               type="text"
@@ -144,7 +163,7 @@ export const AiDescriptionModal = ({
               value={form.title}
               onChange={handleChange}
               className="form-input"
-              placeholder="e.g. AI & Cloud Developer Summit 2026"
+              placeholder="e.g. Cloud Native & Kubernetes Workshop"
             />
           </div>
 
@@ -167,6 +186,18 @@ export const AiDescriptionModal = ({
           </div>
 
           <div className="form-group" style={{ marginBottom: 0 }}>
+            <label className="form-label">Event Type / Format</label>
+            <input
+              type="text"
+              name="eventType"
+              value={form.eventType}
+              onChange={handleChange}
+              className="form-input"
+              placeholder="e.g. Hands-on Lab, 24-Hour Hackathon, Guest Lecture"
+            />
+          </div>
+
+          <div className="form-group" style={{ marginBottom: 0 }}>
             <label className="form-label">Target Audience</label>
             <input
               type="text"
@@ -174,23 +205,32 @@ export const AiDescriptionModal = ({
               value={form.targetAudience}
               onChange={handleChange}
               className="form-input"
-              placeholder="e.g. CS students, designers, faculty"
+              placeholder="e.g. 2nd & 3rd year CSE/ISE students"
             />
           </div>
 
           <div className="form-group" style={{ marginBottom: 0 }}>
-            <label className="form-label">Writing Tone & Style</label>
-            <select
-              name="tone"
-              value={form.tone}
+            <label className="form-label">Organizer / Department</label>
+            <input
+              type="text"
+              name="organizer"
+              value={form.organizer}
               onChange={handleChange}
-              className="form-select"
-            >
-              <option value="Professional & Engaging">Professional & Engaging</option>
-              <option value="Exciting, High-Energy & Youthful">Exciting, High-Energy & Youthful</option>
-              <option value="Formal & Academic">Formal & Academic</option>
-              <option value="Casual & Friendly">Casual & Friendly</option>
-            </select>
+              className="form-input"
+              placeholder="e.g. Department of CSE & IEEE Chapter"
+            />
+          </div>
+
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label className="form-label">Speakers / Guests (Optional)</label>
+            <input
+              type="text"
+              name="speakers"
+              value={form.speakers}
+              onChange={handleChange}
+              className="form-input"
+              placeholder="e.g. Dr. Meera Nair, Principal Architect"
+            />
           </div>
 
           <div className="form-group" style={{ marginBottom: 0 }}>
@@ -218,18 +258,58 @@ export const AiDescriptionModal = ({
         </div>
 
         <div className="form-group" style={{ marginBottom: 0 }}>
-          <label className="form-label">Key Highlights & Activities (Optional)</label>
+          <label className="form-label">Event Objectives</label>
           <input
             type="text"
-            name="keyActivities"
-            value={form.keyActivities}
+            name="objectives"
+            value={form.objectives}
             onChange={handleChange}
             className="form-input"
-            placeholder="e.g. Cash prizes ₹50K, free lunch, live coding challenge, keynote by industry VP"
+            placeholder="e.g. Introduce practical container orchestration and cloud deployment workflows"
           />
         </div>
 
-        {/* Action Button */}
+        <div className="grid grid-cols-1 grid-cols-2 gap-4">
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label className="form-label">Activities & Highlights</label>
+            <input
+              type="text"
+              name="keyActivities"
+              value={form.keyActivities}
+              onChange={handleChange}
+              className="form-input"
+              placeholder="e.g. Live coding session, architecture Q&A, team mini-challenge"
+            />
+          </div>
+
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label className="form-label">Writing Tone & Style</label>
+            <select
+              name="tone"
+              value={form.tone}
+              onChange={handleChange}
+              className="form-select"
+            >
+              <option value="Professional & Engaging">Professional & Engaging</option>
+              <option value="Formal & Academic">Formal & Academic</option>
+              <option value="Friendly & Informative">Friendly & Informative</option>
+              <option value="Energetic & Student-Focused">Energetic & Student-Focused</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label className="form-label">Registration Information (Optional)</label>
+          <input
+            type="text"
+            name="registrationInfo"
+            value={form.registrationInfo}
+            onChange={handleChange}
+            className="form-input"
+            placeholder="e.g. Open to all branches, bring laptops, certificates provided to attendees"
+          />
+        </div>
+
         <div>
           <button
             type="button"
@@ -246,13 +326,12 @@ export const AiDescriptionModal = ({
             ) : (
               <>
                 <Sparkles size={18} />
-                <span>{generatedText ? 'Regenerate Description' : 'Generate with Gemini AI'}</span>
+                <span>{generatedText ? 'Regenerate Description' : 'Generate Description'}</span>
               </>
             )}
           </button>
         </div>
 
-        {/* Error Diagnostics Banner */}
         {apiError && (
           <div
             style={{
@@ -268,35 +347,55 @@ export const AiDescriptionModal = ({
           >
             <div className="flex items-center gap-2" style={{ fontWeight: 700 }}>
               <AlertCircle size={18} color="var(--color-danger)" />
-              <span>AI Configuration / Execution Notice</span>
+              <span>AI Generation Notice</span>
             </div>
             <p style={{ lineHeight: '1.5', margin: 0, color: 'var(--color-danger-dark)' }}>
               {apiError}
             </p>
-            <div
-              style={{
-                fontSize: '0.8125rem',
-                backgroundColor: 'rgba(255,255,255,0.7)',
-                padding: '0.5rem 0.75rem',
-                borderRadius: 'var(--radius-sm)',
-              }}
-            >
-              💡 <strong>Tip for Evaluation:</strong> To enable real Gemini description generation,
-              get a free API key at{' '}
-              <a
-                href="https://aistudio.google.com/app/apikey"
-                target="_blank"
-                rel="noreferrer"
-                style={{ textDecoration: 'underline', color: 'var(--color-primary)' }}
+            <p style={{ fontSize: '0.8125rem', margin: 0, color: 'var(--color-danger-dark)' }}>
+              You can retry or close this modal and write the event description manually in the form.
+            </p>
+          </div>
+        )}
+
+        {confirmOverwrite && (
+          <div
+            style={{
+              padding: '1rem',
+              borderRadius: 'var(--radius-md)',
+              backgroundColor: 'var(--color-warning-light)',
+              color: 'var(--color-warning-dark)',
+              fontSize: '0.875rem',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '0.75rem',
+            }}
+          >
+            <div className="flex items-center gap-2" style={{ fontWeight: 600 }}>
+              <AlertTriangle size={18} />
+              <span>Your event form already has a description. Overwrite it?</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setConfirmOverwrite(false)}
               >
-                aistudio.google.com/app/apikey
-              </a>{' '}
-              and add <code>GEMINI_API_KEY=your_key</code> in <code>server/.env</code>.
+                Keep Existing
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={handleApply}
+              >
+                Confirm Replace
+              </button>
             </div>
           </div>
         )}
 
-        {/* Editable Generated Description Area */}
         {generatedText && (
           <div className="form-group" style={{ marginBottom: 0 }}>
             <div className="flex items-center justify-between" style={{ marginBottom: '0.375rem' }}>
@@ -317,7 +416,7 @@ export const AiDescriptionModal = ({
               value={generatedText}
               onChange={(e) => setGeneratedText(e.target.value)}
               className="form-textarea"
-              style={{ minHeight: '180px', fontFamily: 'var(--font-family-body)', lineHeight: '1.6' }}
+              style={{ minHeight: '200px', fontFamily: 'var(--font-family-body)', lineHeight: '1.6' }}
             />
             <div className="form-helper" style={{ textAlign: 'right' }}>
               {generatedText.length} characters

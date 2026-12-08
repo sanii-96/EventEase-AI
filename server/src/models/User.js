@@ -22,6 +22,17 @@ const userSchema = new mongoose.Schema(
       ],
       index: true,
     },
+    usn: {
+      type: String,
+      uppercase: true,
+      trim: true,
+      unique: true,
+      sparse: true,
+      match: [
+        /^[A-Z0-9]{5,20}$/,
+        'USN must be 5 to 20 alphanumeric characters (e.g. 1MS22CS001)',
+      ],
+    },
     passwordHash: {
       type: String,
       required: [true, 'Password hash is required'],

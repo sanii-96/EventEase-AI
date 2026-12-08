@@ -48,10 +48,10 @@ export const AuthProvider = ({ children }) => {
   };
 
   // Register (student only)
-  const register = async ({ name, email, password }) => {
+  const register = async ({ name, email, usn, password }) => {
     setError(null);
     try {
-      const res = await authApi.register({ name, email, password });
+      const res = await authApi.register({ name, email, usn, password });
       if (res.token) {
         localStorage.setItem('token', res.token);
       }
@@ -61,6 +61,15 @@ export const AuthProvider = ({ children }) => {
       setError(err.message || 'Registration failed');
       throw err;
     }
+  };
+
+  // Update profile (e.g. adding USN for legacy accounts)
+  const updateProfile = async (profileData) => {
+    const res = await authApi.updateProfile(profileData);
+    if (res.success && res.user) {
+      setUser(res.user);
+    }
+    return res.user;
   };
 
   // Logout
@@ -82,6 +91,7 @@ export const AuthProvider = ({ children }) => {
     login,
     register,
     logout,
+    updateProfile,
     checkAuth,
     isAuthenticated: !!user,
     isAdmin: user?.role === 'admin',

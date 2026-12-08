@@ -5,20 +5,30 @@ export const generateDescription = async (req, res, next) => {
     const {
       title,
       category,
+      eventType,
       targetAudience,
       eventDate,
       venue,
+      organizer,
+      speakers,
+      objectives,
       keyActivities,
+      registrationInfo,
       tone,
     } = req.body;
 
     const description = await aiService.generateEventDescription({
       title,
       category,
+      eventType,
       targetAudience,
       eventDate,
       venue,
+      organizer,
+      speakers,
+      objectives,
       keyActivities,
+      registrationInfo,
       tone,
     });
 

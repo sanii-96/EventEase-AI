@@ -10,6 +10,14 @@ import {
 
 const router = express.Router();
 
+// Admin-only event image upload
+router.post(
+  '/upload-image',
+  authenticate,
+  authorize('admin'),
+  eventController.uploadEventImage
+);
+
 // Public / Guest / Student Browsing
 router.get('/', optionalAuth, eventController.getEvents);
 router.get('/:id', validateObjectId('id'), optionalAuth, eventController.getEventById);

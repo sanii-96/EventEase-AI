@@ -16,7 +16,7 @@ export const validateObjectId = (paramName = 'id') => {
 };
 
 export const validateRegister = (req, res, next) => {
-  const { name, email, password } = req.body;
+  const { name, email, password, usn } = req.body;
   const errors = [];
 
   if (!name || typeof name !== 'string' || name.trim().length < 2) {
@@ -28,6 +28,11 @@ export const validateRegister = (req, res, next) => {
     errors.push('A valid email address is required');
   }
 
+  const normalizedUsn = typeof usn === 'string' ? usn.trim().toUpperCase() : '';
+  if (!normalizedUsn || !/^[A-Z0-9]{5,20}$/.test(normalizedUsn)) {
+    errors.push('A valid USN (5 to 20 alphanumeric characters, e.g. 1MS22CS001) is required');
+  }
+
   if (!password || typeof password !== 'string' || password.length < 6) {
     errors.push('Password must be at least 6 characters long');
   }
@@ -35,7 +40,33 @@ export const validateRegister = (req, res, next) => {
   if (errors.length > 0) {
     return res.status(400).json({
       success: false,
-      message: 'Validation failed',
+      message: errors[0],
+      errors,
+    });
+  }
+
+  next();
+};
+
+export const validateProfileUpdate = (req, res, next) => {
+  const { usn, name } = req.body;
+  const errors = [];
+
+  if (name !== undefined && (typeof name !== 'string' || name.trim().length < 2)) {
+    errors.push('Name must be at least 2 characters long');
+  }
+
+  if (usn !== undefined) {
+    const normalizedUsn = typeof usn === 'string' ? usn.trim().toUpperCase() : '';
+    if (!/^[A-Z0-9]{5,20}$/.test(normalizedUsn)) {
+      errors.push('USN must be 5 to 20 alphanumeric characters (e.g. 1MS22CS001)');
+    }
+  }
+
+  if (errors.length > 0) {
+    return res.status(400).json({
+      success: false,
+      message: errors[0],
       errors,
     });
   }

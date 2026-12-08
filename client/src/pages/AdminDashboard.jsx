@@ -119,7 +119,7 @@ export const AdminDashboard = () => {
         </div>
       </div>
 
-      {/* 4 Summary Stat Cards */}
+      {/* Summary Stat Cards */}
       <div className="grid grid-cols-1 grid-cols-2 grid-cols-4 gap-6" style={{ marginBottom: '2.5rem' }}>
         <div className="stat-card">
           <div className="stat-icon" style={{ backgroundColor: '#e0e7ff', color: '#4338ca' }}>
@@ -127,7 +127,9 @@ export const AdminDashboard = () => {
           </div>
           <div>
             <div className="stat-value">{overview?.totalEvents || 0}</div>
-            <div className="stat-label">Total Events</div>
+            <div className="stat-label">
+              Total Events ({overview?.completedEvents || 0} completed)
+            </div>
           </div>
         </div>
 
@@ -136,8 +138,10 @@ export const AdminDashboard = () => {
             <CheckCircle2 size={24} />
           </div>
           <div>
-            <div className="stat-value">{overview?.publishedEvents || 0}</div>
-            <div className="stat-label">Published Events</div>
+            <div className="stat-value">{overview?.attendedRegistrations || 0}</div>
+            <div className="stat-label">
+              Present ({overview?.attendanceRate || 0}% attendance rate)
+            </div>
           </div>
         </div>
 
@@ -157,7 +161,7 @@ export const AdminDashboard = () => {
           </div>
           <div>
             <div className="stat-value">{overview?.activeRegistrations || 0}</div>
-            <div className="stat-label">Active Registrations</div>
+            <div className="stat-label">Total Registrations</div>
           </div>
         </div>
       </div>
@@ -304,6 +308,7 @@ export const AdminDashboard = () => {
               <thead>
                 <tr>
                   <th>Student Name</th>
+                  <th>USN</th>
                   <th>Student Email</th>
                   <th>Event Title</th>
                   <th>Registered At</th>
@@ -314,12 +319,16 @@ export const AdminDashboard = () => {
                 {recentRegistrations.map((reg) => (
                   <tr key={reg._id}>
                     <td style={{ fontWeight: 600 }}>{reg.student?.name || 'Unknown Student'}</td>
+                    <td style={{ fontFamily: 'monospace', fontSize: '0.8125rem' }}>
+                      {reg.student?.usn || reg.usn || '—'}
+                    </td>
                     <td>{reg.student?.email || 'N/A'}</td>
                     <td>{reg.event?.title || 'Unknown Event'}</td>
                     <td>{new Date(reg.registeredAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
                     <td>
-                      {reg.status === 'registered' && <span className="badge badge-success">Registered</span>}
-                      {reg.status === 'attended' && <span className="badge badge-primary">Attended</span>}
+                      {reg.status === 'registered' && <span className="badge badge-info">Registered</span>}
+                      {reg.status === 'attended' && <span className="badge badge-success">Present</span>}
+                      {reg.status === 'absent' && <span className="badge badge-danger">Absent</span>}
                       {reg.status === 'cancelled' && <span className="badge badge-neutral">Cancelled</span>}
                     </td>
                   </tr>

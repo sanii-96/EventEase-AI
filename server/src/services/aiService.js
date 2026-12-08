@@ -1,21 +1,15 @@
-
 import { GoogleGenAI } from '@google/genai';
 import { config } from '../config/env.js';
 
-// Wait helper for retry delays
-const sleep = (ms) =>
-  new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// Identify temporary Gemini errors
 const isRetryableError = (error) => {
   const status = Number(
     error?.status ?? error?.statusCode ?? error?.response?.status
   );
-
   const code = String(error?.code ?? '').toUpperCase();
   const message = String(error?.message ?? '');
 
-  // Do not retry invalid API keys or quota errors
   if (
     code === 'RESOURCE_EXHAUSTED' ||
     /RESOURCE_EXHAUSTED|quota exceeded/i.test(message) ||
@@ -33,120 +27,148 @@ const isRetryableError = (error) => {
   );
 };
 
+const extractTextFromInteraction = (interaction) => {
+  if (!interaction) return '';
+  if (typeof interaction.output_text === 'string' && interaction.output_text.trim()) {
+    return interaction.output_text.trim();
+  }
+  if (Array.isArray(interaction.outputs)) {
+    const textParts = interaction.outputs
+      .filter((o) => o?.type === 'text' && typeof o?.text === 'string')
+      .map((o) => o.text);
+    if (textParts.length > 0) return textParts.join('\n').trim();
+  }
+  if (Array.isArray(interaction.steps)) {
+    for (let i = interaction.steps.length - 1; i >= 0; i--) {
+      const step = interaction.steps[i];
+      if (step?.type === 'model_output' && Array.isArray(step.content)) {
+        const texts = step.content
+          .filter((c) => c?.type === 'text' && typeof c?.text === 'string')
+          .map((c) => c.text);
+        if (texts.length > 0) return texts.join('\n').trim();
+      }
+    }
+  }
+  return '';
+};
+
 export const generateEventDescription = async ({
   title,
   category,
+  eventType = '',
   targetAudience = 'College students and faculty',
   eventDate,
   venue,
+  organizer = '',
+  speakers = '',
+  objectives = '',
   keyActivities = '',
+  registrationInfo = '',
   tone = 'Professional & Engaging',
 }) => {
-
-  // 1. Check for missing API key
-  if (
-    !config.GEMINI_API_KEY ||
-    config.GEMINI_API_KEY.trim() === ''
-  ) {
+  if (!config.GEMINI_API_KEY || config.GEMINI_API_KEY.trim() === '') {
     const error = new Error(
       'Gemini API key is not configured. Please set GEMINI_API_KEY in your server/.env file. You can obtain a free API key at https://aistudio.google.com/app/apikey.'
     );
-
     error.code = 'AI_KEY_MISSING';
     error.statusCode = 503;
     throw error;
   }
 
-  // 2. Build structured prompt
   const formattedDate = eventDate
-    ? new Date(eventDate).toDateString()
+    ? new Date(eventDate).toLocaleDateString('en-US', {
+        weekday: 'long',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+      })
     : 'To be announced';
 
-  const prompt = `You are an expert college event marketing specialist and content writer.
-Generate an engaging, professional, and well-structured event description for a college campus event.
+  const detailsLines = [
+    `- Event Name: ${title.trim()}`,
+    `- Category: ${category}`,
+    eventType ? `- Event Type / Format: ${eventType.trim()}` : null,
+    `- Date: ${formattedDate}`,
+    `- Venue: ${venue ? venue.trim() : 'Campus Auditorium'}`,
+    organizer ? `- Organizer: ${organizer.trim()}` : null,
+    speakers ? `- Speakers / Guests: ${speakers.trim()}` : null,
+    `- Target Audience: ${targetAudience.trim()}`,
+    objectives ? `- Objectives: ${objectives.trim()}` : null,
+    keyActivities ? `- Activities & Highlights: ${keyActivities.trim()}` : null,
+    registrationInfo ? `- Registration Information: ${registrationInfo.trim()}` : null,
+    `- Preferred Tone: ${tone}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const prompt = `You are a college event coordinator writing the official event page description for students and faculty.
+Write a clear, natural, specific, and well-structured event description based strictly on the details below.
 
 Event Details:
-- Title: ${title}
-- Category: ${category}
-- Target Audience: ${targetAudience}
-- Date: ${formattedDate}
-- Venue: ${venue || 'Campus Auditorium / Labs'}
-- Key Highlights & Activities: ${keyActivities || 'Keynote speeches, interactive workshops, hands-on challenges, networking'}
-- Desired Writing Tone: ${tone}
+${detailsLines}
 
-Requirements:
-1. Provide a captivating 1-2 sentence hook / tagline at the beginning.
-2. Provide a 2-paragraph overview describing what the event is and why students should participate.
-3. Include bullet points for "Key Highlights & What You Will Gain".
-4. Include a concise "Event Logistics & Eligibility" section.
-5. End with an energetic Call-To-Action urging students to register now on EventEase AI before seats fill up.
-6. Format cleanly with markdown headings and bullet points. Do not include markdown code block backticks around the whole text.`;
+Structure & Writing Guidelines:
+1. Engaging Opening: Start with a concise, compelling 2-sentence introduction tailored to "${title.trim()}".
+2. About the Event: Clearly explain what the event is about, its purpose, and why it matters for the target audience.
+3. Activities & Highlights: Use a short bulleted list of the specific sessions, activities, or highlights mentioned above (do not invent unrelated prizes or fake speakers).
+4. What Participants Will Gain: Briefly list concrete skills, insights, or experiences attendees will take away.
+5. Who Should Attend & Logistics: State who should attend, along with the date, venue, and registration details.
+6. Closing Statement: End with a professional closing sentence encouraging eligible students to register.
+
+Style Rules:
+- Use clean Markdown headings (e.g. ### Heading) and readable bullet points.
+- Sound like a real college organizer, not an ad agency.
+- Avoid generic filler phrases ("unforgettable journey", "don't miss out", "buckle up"), excessive exclamation marks, and emojis.
+- Do not wrap the response in markdown code fences.`;
 
   try {
     const aiClient = new GoogleGenAI({
-      apiKey: config.GEMINI_API_KEY,
+      apiKey: config.GEMINI_API_KEY.trim(),
     });
 
-    // 3. Gemini API retry configuration
-    const maxRetries = 3;
-    let response;
+    const candidateModels = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+    let lastError = null;
+    let generatedText = '';
 
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
-      try {
-        console.log(
-          `[AI Service] Gemini generation attempt ${attempt + 1}/${maxRetries + 1}`
-        );
+    for (const modelName of candidateModels) {
+      const maxRetries = 2;
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+          const interaction = await aiClient.interactions.create({
+            model: modelName,
+            input: prompt,
+            store: false,
+          });
 
-        response = await aiClient.models.generateContent({
-          model: 'gemini-3.8-flash',
-          contents: prompt,
-        });
-
-        break;
-
-      } catch (apiError) {
-
-        // Stop immediately for non-retryable errors
-        if (
-          !isRetryableError(apiError) ||
-          attempt === maxRetries
-        ) {
-          throw apiError;
+          generatedText = extractTextFromInteraction(interaction);
+          if (generatedText) break;
+          throw new Error('AI provider returned an empty response.');
+        } catch (apiError) {
+          lastError = apiError;
+          if (!isRetryableError(apiError) || attempt === maxRetries) {
+            break;
+          }
+          const delay = 1500 * Math.pow(2, attempt);
+          await sleep(delay);
         }
-
-        // Exponential backoff: 2s, 4s, 8s
-        const delay = 2000 * Math.pow(2, attempt);
-
-        console.warn(
-          `[AI Service] Gemini temporarily unavailable. Retrying in ${delay / 1000} seconds...`
-        );
-
-        await sleep(delay);
+      }
+      if (generatedText) break;
+      if (lastError && !isRetryableError(lastError)) {
+        const msg = String(lastError.message || '');
+        if (!/NOT_FOUND|UNAVAILABLE|503|high demand/i.test(msg)) {
+          throw lastError;
+        }
       }
     }
 
-    // 4. Extract generated description
-    const generatedText = response?.text;
-
-    if (
-      !generatedText ||
-      typeof generatedText !== 'string'
-    ) {
-      throw new Error(
-        'AI provider returned an empty response. Please try again.'
-      );
+    if (!generatedText) {
+      throw lastError || new Error('AI provider returned an empty response. Please try again.');
     }
 
-    return generatedText.trim();
-
+    return generatedText;
   } catch (error) {
+    console.error('[AI Service] Gemini API call failed:', error.message);
 
-    console.error(
-      '[AI Service] Gemini API call failed:',
-      error.message
-    );
-
-    // 5. Invalid API key handling
     if (
       error.message?.includes('API_KEY_INVALID') ||
       error.message?.includes('API key not valid')
@@ -154,40 +176,33 @@ Requirements:
       const err = new Error(
         'The configured Gemini API key is invalid or expired. Please check GEMINI_API_KEY in server/.env.'
       );
-
       err.statusCode = 401;
       throw err;
     }
 
-    // 6. Quota and rate limit handling
     if (
       error.code === 'RESOURCE_EXHAUSTED' ||
       error.message?.includes('RESOURCE_EXHAUSTED') ||
       error.message?.toLowerCase().includes('quota')
     ) {
       const err = new Error(
-        'Gemini API rate limit or quota exceeded. Please wait and try again, or check your API quota.'
+        'Gemini API rate limit or quota exceeded. Please wait a moment and try again, or write the description manually.'
       );
-
       err.statusCode = 429;
       throw err;
     }
 
-    // 7. Temporary service unavailability
     if (isRetryableError(error)) {
       const err = new Error(
-        'Gemini AI is temporarily unavailable after multiple attempts. Please try again later.'
+        'Gemini AI is temporarily unavailable due to high demand. You can retry in a moment or write the description manually.'
       );
-
       err.statusCode = 503;
       throw err;
     }
 
-    // 8. Other API errors
     const err = new Error(
       `Failed to generate event description: ${error.message || 'Unknown provider error'}`
     );
-
     err.statusCode = 502;
     throw err;
   }

@@ -7,19 +7,17 @@ import { ConfirmDialog } from '../components/ConfirmDialog.jsx';
 import { AiDescriptionModal } from '../components/AiDescriptionModal.jsx';
 import { TableSkeleton } from '../components/LoadingSkeleton.jsx';
 import { EmptyState } from '../components/EmptyState.jsx';
+import { getEventImageUrl } from '../utils/eventImages.js';
 import {
   PlusCircle,
   Sparkles,
   Edit,
   Trash2,
-  CheckCircle,
-  XCircle,
   Search,
   ExternalLink,
-  Users,
-  Calendar,
-  AlertTriangle,
   Loader2,
+  Upload,
+  Image as ImageIcon,
 } from 'lucide-react';
 
 export const AdminEventsPage = () => {
@@ -51,6 +49,7 @@ export const AdminEventsPage = () => {
 
   const [form, setForm] = useState(initialForm);
   const [submitting, setSubmitting] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
 
   // Destructive Action Confirmation State
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -106,6 +105,41 @@ export const AdminEventsPage = () => {
   const handleFormChange = (e) => {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleImageFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      toast.error('Please select a valid image file (PNG, JPG, WEBP, GIF).');
+      return;
+    }
+
+    if (file.size > 3 * 1024 * 1024) {
+      toast.error('Image size must be 3MB or less.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        setUploadingImage(true);
+        const res = await eventsApi.uploadImage({
+          imageData: reader.result,
+          fileName: file.name,
+        });
+        if (res.success && res.imageUrl) {
+          setForm((prev) => ({ ...prev, imageUrl: res.imageUrl }));
+          toast.success('Event banner uploaded!');
+        }
+      } catch (err) {
+        toast.error(err.message || 'Image upload failed.');
+      } finally {
+        setUploadingImage(false);
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleSaveEvent = async (e) => {
@@ -243,9 +277,25 @@ export const AdminEventsPage = () => {
                 return (
                   <tr key={evt._id}>
                     <td>
-                      <div style={{ fontWeight: 600 }}>{evt.title}</div>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-                        Organizer: {evt.organizer}
+                      <div className="flex items-center gap-3">
+                        <img
+                          src={getEventImageUrl(evt)}
+                          alt={evt.title}
+                          style={{
+                            width: '52px',
+                            height: '38px',
+                            objectFit: 'cover',
+                            borderRadius: 'var(--radius-sm)',
+                            border: '1px solid var(--color-border)',
+                            flexShrink: 0,
+                          }}
+                        />
+                        <div>
+                          <div style={{ fontWeight: 600 }}>{evt.title}</div>
+                          <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+                            Organizer: {evt.organizer}
+                          </div>
+                        </div>
                       </div>
                     </td>
                     <td>
@@ -521,8 +571,8 @@ export const AdminEventsPage = () => {
             </div>
           </div>
 
-          {/* Capacity, Status, and Image URL */}
-          <div className="grid grid-cols-1 grid-cols-3 gap-4">
+          {/* Capacity & Status */}
+          <div className="grid grid-cols-1 grid-cols-2 gap-4">
             <div className="form-group" style={{ marginBottom: 0 }}>
               <label className="form-label">
                 Max Capacity <span className="required">*</span>
@@ -552,18 +602,78 @@ export const AdminEventsPage = () => {
                 <option value="cancelled">Cancelled</option>
               </select>
             </div>
+          </div>
 
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label className="form-label">Banner Image URL (Optional)</label>
-              <input
-                type="url"
-                name="imageUrl"
-                value={form.imageUrl}
-                onChange={handleFormChange}
-                className="form-input"
-                placeholder="https://..."
-              />
+          {/* Event Banner Image Upload or URL */}
+          <div
+            style={{
+              padding: '1rem',
+              borderRadius: 'var(--radius-md)',
+              border: '1px solid var(--color-border)',
+              backgroundColor: 'var(--color-bg-subtle)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.75rem',
+            }}
+          >
+            <div className="flex items-center justify-between" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
+              <label className="form-label" style={{ marginBottom: 0, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <ImageIcon size={16} color="var(--color-primary)" />
+                <span>Event Banner / Cover Image</span>
+              </label>
+              <label className="btn btn-secondary btn-sm" style={{ cursor: uploadingImage ? 'wait' : 'pointer' }}>
+                {uploadingImage ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" />
+                    <span>Uploading...</span>
+                  </>
+                ) : (
+                  <>
+                    <Upload size={14} />
+                    <span>Upload Image File</span>
+                  </>
+                )}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  onChange={handleImageFileUpload}
+                  style={{ display: 'none' }}
+                  disabled={uploadingImage}
+                />
+              </label>
             </div>
+
+            <input
+              type="text"
+              name="imageUrl"
+              value={form.imageUrl}
+              onChange={handleFormChange}
+              className="form-input"
+              placeholder="Or paste an image URL (https://...) — leave empty for category fallback"
+            />
+
+            {form.imageUrl && (
+              <div className="flex items-center gap-3">
+                <img
+                  src={form.imageUrl}
+                  alt="Event banner preview"
+                  style={{
+                    width: '120px',
+                    height: '68px',
+                    objectFit: 'cover',
+                    borderRadius: 'var(--radius-sm)',
+                    border: '1px solid var(--color-border)',
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setForm((prev) => ({ ...prev, imageUrl: '' }))}
+                >
+                  Remove Image
+                </button>
+              </div>
+            )}
           </div>
         </form>
       </Modal>
@@ -573,6 +683,7 @@ export const AdminEventsPage = () => {
         isOpen={isAiModalOpen}
         onClose={() => setIsAiModalOpen(false)}
         initialData={form}
+        existingDescription={form.description}
         onApplyDescription={(aiText) => {
           setForm((prev) => ({ ...prev, description: aiText }));
         }}

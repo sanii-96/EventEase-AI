@@ -4,6 +4,9 @@ import { eventsApi, registrationsApi } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.jsx';
+import { CertificateModal } from '../components/CertificateModal.jsx';
+import { Modal } from '../components/Modal.jsx';
+import { getEventImageUrl } from '../utils/eventImages.js';
 import {
   Calendar,
   Clock,
@@ -22,17 +25,22 @@ import {
 export const EventDetailsPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user, isAuthenticated, isStudent, isAdmin } = useAuth();
+  const { user, isAuthenticated, isStudent, isAdmin, updateProfile } = useAuth();
   const toast = useToast();
 
   const [event, setEvent] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
+  const [imgAttempt, setImgAttempt] = useState(0);
 
   // Student registration state for this event
   const [myRegistration, setMyRegistration] = useState(null);
   const [showCancelModal, setShowCancelModal] = useState(false);
+  const [showCertModal, setShowCertModal] = useState(false);
+  const [showUsnModal, setShowUsnModal] = useState(false);
+  const [usnInput, setUsnInput] = useState('');
+  const [savingUsn, setSavingUsn] = useState(false);
 
   const loadEventData = useCallback(async () => {
     try {
@@ -80,6 +88,11 @@ export const EventDetailsPage = () => {
 
     if (isAdmin) {
       toast.warning('Administrators cannot register as event participants. Use a student account.');
+      return;
+    }
+
+    if (!user?.usn) {
+      setShowUsnModal(true);
       return;
     }
 
@@ -194,8 +207,9 @@ export const EventDetailsPage = () => {
             }}
           >
             <img
-              src={event.imageUrl || 'https://images.unsplash.com/photo-1504384308090-c894fdcc538d?w=1000&auto=format&fit=crop&q=80'}
+              src={getEventImageUrl(event, imgAttempt)}
               alt={event.title}
+              onError={() => setImgAttempt((prev) => (prev < 2 ? prev + 1 : prev))}
               style={{ width: '100%', height: '100%', objectFit: 'cover' }}
             />
             <div
@@ -294,21 +308,32 @@ export const EventDetailsPage = () => {
                   <span>You Are Registered!</span>
                 </div>
               ) : isAttended ? (
-                <div
-                  style={{
-                    backgroundColor: 'var(--color-primary-light)',
-                    color: 'var(--color-primary-dark)',
-                    padding: '0.875rem',
-                    borderRadius: 'var(--radius-md)',
-                    fontWeight: 600,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '0.5rem',
-                  }}
-                >
-                  <CheckCircle2 size={20} color="var(--color-primary)" />
-                  <span>Attendance Verified!</span>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                  <div
+                    style={{
+                      backgroundColor: 'var(--color-primary-light)',
+                      color: 'var(--color-primary-dark)',
+                      padding: '0.875rem',
+                      borderRadius: 'var(--radius-md)',
+                      fontWeight: 600,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.5rem',
+                    }}
+                  >
+                    <CheckCircle2 size={20} color="var(--color-primary)" />
+                    <span>Attendance Verified (Present)</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowCertModal(true)}
+                    className="btn btn-primary btn-sm flex items-center justify-center gap-2"
+                    style={{ width: '100%' }}
+                  >
+                    <Award size={16} />
+                    <span>View & Download Certificate</span>
+                  </button>
                 </div>
               ) : isPastEvent ? (
                 <div
@@ -466,6 +491,79 @@ export const EventDetailsPage = () => {
         type="danger"
         isLoading={actionLoading}
       />
+
+      {/* Certificate Modal */}
+      <CertificateModal
+        isOpen={showCertModal}
+        onClose={() => setShowCertModal(false)}
+        registrationId={myRegistration?._id}
+      />
+
+      {/* USN Prompt Modal for legacy student accounts */}
+      <Modal
+        isOpen={showUsnModal}
+        onClose={() => setShowUsnModal(false)}
+        title="University Seat Number (USN) Required"
+        maxWidth="460px"
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setShowUsnModal(false)}
+              disabled={savingUsn}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              disabled={savingUsn}
+              onClick={async () => {
+                const cleaned = usnInput.trim().toUpperCase();
+                if (!/^[A-Z0-9]{5,20}$/.test(cleaned)) {
+                  toast.error('Enter a valid USN (5-20 alphanumeric characters, e.g. 1MS22CS001).');
+                  return;
+                }
+                try {
+                  setSavingUsn(true);
+                  await updateProfile({ usn: cleaned });
+                  setShowUsnModal(false);
+                  toast.success('USN saved! Completing event registration...');
+                  const res = await eventsApi.registerForEvent(id);
+                  if (res.success) {
+                    toast.success(res.message || 'Registration confirmed!');
+                    await loadEventData();
+                  }
+                } catch (err) {
+                  toast.error(err.message || 'Failed to save USN.');
+                } finally {
+                  setSavingUsn(false);
+                }
+              }}
+            >
+              {savingUsn ? 'Saving...' : 'Save USN & Register'}
+            </button>
+          </>
+        }
+      >
+        <p style={{ fontSize: '0.9rem', marginBottom: '1rem' }}>
+          Please enter your official University Seat Number (USN) to complete your event registration.
+        </p>
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label className="form-label">
+            USN <span className="required">*</span>
+          </label>
+          <input
+            type="text"
+            className="form-input"
+            placeholder="e.g. 1MS22CS001"
+            value={usnInput}
+            onChange={(e) => setUsnInput(e.target.value.toUpperCase())}
+            maxLength={20}
+          />
+        </div>
+      </Modal>
     </div>
   );
 };

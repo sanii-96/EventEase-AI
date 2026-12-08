@@ -20,6 +20,7 @@ lerna-debug.log*
 # Production build output
 dist/
 build/
+server/uploads/
 
 # Editor & OS files
 .vscode/

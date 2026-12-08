@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
-import { Calendar, User, Mail, Lock, Loader2, Sparkles, CheckCircle2 } from 'lucide-react';
+import { Calendar, User, Mail, Lock, Loader2, Hash } from 'lucide-react';
 
 export const RegisterPage = () => {
   const { register } = useAuth();
@@ -10,6 +10,7 @@ export const RegisterPage = () => {
   const navigate = useNavigate();
 
   const [name, setName] = useState('');
+  const [usn, setUsn] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -19,8 +20,15 @@ export const RegisterPage = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (!name.trim() || !email.trim() || !password) {
-      setErrorMsg('Please fill in all required fields.');
+    const normalizedUsn = usn.trim().toUpperCase();
+
+    if (!name.trim() || !normalizedUsn || !email.trim() || !password) {
+      setErrorMsg('Please fill in all required fields including your USN.');
+      return;
+    }
+
+    if (!/^[A-Z0-9]{5,20}$/.test(normalizedUsn)) {
+      setErrorMsg('USN must be 5 to 20 alphanumeric characters (e.g. 1MS22CS001).');
       return;
     }
 
@@ -39,6 +47,7 @@ export const RegisterPage = () => {
       setErrorMsg(null);
       const user = await register({
         name: name.trim(),
+        usn: normalizedUsn,
         email: email.trim().toLowerCase(),
         password,
       });
@@ -110,6 +119,32 @@ export const RegisterPage = () => {
                 className="form-input"
                 style={{ paddingLeft: '36px' }}
                 placeholder="e.g. Diya Sengupta"
+              />
+            </div>
+          </div>
+
+          <div className="form-group" style={{ marginBottom: 0 }}>
+            <label className="form-label">USN (University Seat Number) <span className="required">*</span></label>
+            <div style={{ position: 'relative' }}>
+              <Hash
+                size={16}
+                style={{
+                  position: 'absolute',
+                  left: '12px',
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  color: 'var(--color-text-muted)',
+                }}
+              />
+              <input
+                type="text"
+                value={usn}
+                onChange={(e) => setUsn(e.target.value.toUpperCase())}
+                required
+                className="form-input"
+                style={{ paddingLeft: '36px', textTransform: 'uppercase' }}
+                placeholder="e.g. 1MS22CS001"
+                maxLength={20}
               />
             </div>
           </div>

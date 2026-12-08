@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 
-export const REGISTRATION_STATUSES = ['registered', 'cancelled', 'attended'];
+export const REGISTRATION_STATUSES = ['registered', 'attended', 'absent', 'cancelled'];
 
 const registrationSchema = new mongoose.Schema(
   {
@@ -15,6 +15,12 @@ const registrationSchema = new mongoose.Schema(
       ref: 'Event',
       required: [true, 'Event is required'],
       index: true,
+    },
+    usn: {
+      type: String,
+      uppercase: true,
+      trim: true,
+      default: '',
     },
     status: {
       type: String,

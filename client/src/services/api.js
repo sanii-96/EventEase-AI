@@ -72,6 +72,12 @@ export const authApi = {
     fetchApi('/auth/me', {
       method: 'GET',
     }),
+
+  updateProfile: (profileData) =>
+    fetchApi('/auth/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(profileData),
+    }),
 };
 
 /* ========================================================
@@ -119,6 +125,12 @@ export const eventsApi = {
     fetchApi(`/events/${id}/register`, {
       method: 'POST',
     }),
+
+  uploadImage: ({ imageData, fileName }) =>
+    fetchApi('/events/upload-image', {
+      method: 'POST',
+      body: JSON.stringify({ imageData, fileName }),
+    }),
 };
 
 /* ========================================================
@@ -150,6 +162,36 @@ export const registrationsApi = {
       method: 'PATCH',
       body: JSON.stringify({ status }),
     }),
+
+  getCertificate: (registrationId) =>
+    fetchApi(`/registrations/${registrationId}/certificate`),
+
+  downloadCertificatePdf: async (registrationId, fallbackName = 'certificate.pdf') => {
+    const url = `${BASE_URL}/registrations/${registrationId}/certificate/pdf`;
+    const headers = {};
+    const savedToken = localStorage.getItem('token');
+    if (savedToken) {
+      headers.Authorization = `Bearer ${savedToken}`;
+    }
+    const response = await fetch(url, {
+      method: 'GET',
+      headers,
+      credentials: 'include',
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.message || 'Failed to download certificate PDF.');
+    }
+    const blob = await response.blob();
+    const objectUrl = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = fallbackName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(objectUrl);
+  },
 };
 
 /* ========================================================

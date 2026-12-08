@@ -1,9 +1,14 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Calendar, Clock, MapPin, Users, ArrowRight } from 'lucide-react';
+import { getEventImageUrl } from '../utils/eventImages.js';
 
 export const EventCard = ({ event }) => {
-  const [imageError, setImageError] = useState(false);
+  const [imgAttempt, setImgAttempt] = useState(0);
+
+  useEffect(() => {
+    setImgAttempt(0);
+  }, [event._id, event.imageUrl]);
 
   const formattedDate = event.eventDate
     ? new Date(event.eventDate).toLocaleDateString('en-US', {
@@ -24,21 +29,7 @@ export const EventCard = ({ event }) => {
   if (fillPercentage >= 90) fillTone = 'capacity-fill-danger';
   else if (fillPercentage >= 70) fillTone = 'capacity-fill-warning';
 
-  // Default image fallback by category
-  const fallbackImages = {
-    Technical: 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=600&auto=format&fit=crop&q=80',
-    Workshop: 'https://images.unsplash.com/photo-1531482615713-2afd69097998?w=600&auto=format&fit=crop&q=80',
-    Hackathon: 'https://images.unsplash.com/photo-1504384308090-c894fdcc538d?w=600&auto=format&fit=crop&q=80',
-    Seminar: 'https://images.unsplash.com/photo-1475721027785-f74eccf877e2?w=600&auto=format&fit=crop&q=80',
-    Cultural: 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=600&auto=format&fit=crop&q=80',
-    Sports: 'https://images.unsplash.com/photo-1461896836934-ffe607ba8211?w=600&auto=format&fit=crop&q=80',
-    Other: 'https://images.unsplash.com/photo-1511578314322-379afb476865?w=600&auto=format&fit=crop&q=80',
-  };
-
-  const imageSrc =
-    !imageError && event.imageUrl
-      ? event.imageUrl
-      : fallbackImages[event.category] || fallbackImages.Other;
+  const imageSrc = getEventImageUrl(event, imgAttempt);
 
   return (
     <article className="card card-hover flex flex-col" style={{ height: '100%' }}>
@@ -47,7 +38,7 @@ export const EventCard = ({ event }) => {
         <img
           src={imageSrc}
           alt={event.title}
-          onError={() => setImageError(true)}
+          onError={() => setImgAttempt((prev) => (prev < 2 ? prev + 1 : prev))}
           style={{
             width: '100%',
             height: '100%',
